@@ -1,0 +1,6 @@
+Length/format + GBM              LL 1.0528  Acc 44.61  flip 0.754  Acc|A 51.8 Acc|B 47.7  T 1.04  (2s)
+Response length only + LogReg    LL 1.0751  Acc 44.17  flip 0.944  Acc|A 59.6 Acc|B 53.1  T 1.05  (0s)
+TF-IDF (A,B,A-B) + LogReg        LL 1.0560  Acc 43.96  flip 0.534  Acc|A 50.6 Acc|B 48.4  T 1.32  (24s)
+TF-IDF + length/format + LogReg  LL 1.0504  Acc 44.84  flip 0.575  Acc|A 51.8 Acc|B 50.3  T 1.45  (35s)
+complete model - TF-IDF+len: dLL -0.0169 CI [-0.0238 -0.0099]  dAcc +1.71pp CI [0.49 2.99]
+complete model - len/format GBM: dLL -0.0193 CI [-0.0266 -0.0123]  dAcc +1.94pp CI [0.67 3.16]

@@ -1,4 +1,4 @@
-# Efficient LLM Preference Classification Through Position Bias Mitigation and Architectural Symmetry
+# Position-Invariant LLM Preference Classification with a Compact Encoder: Swap Augmentation, Difference Fusion and Calibration
 
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 [![Framework](https://img.shields.io/badge/framework-Keras%203%20%7C%20JAX-red.svg)](https://keras.io/)
@@ -8,8 +8,53 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22755372.svg)](https://doi.org/10.5281/zenodo.22755372)
 
 Official reproducibility repository for the manuscript:
-> **"Efficient LLM Preference Classification Through Position Bias Mitigation and Architectural Symmetry"**  
+> **"Position-Invariant LLM Preference Classification with a Compact Encoder: Swap Augmentation, Difference Fusion and Calibration"**  
 > *Applied Intelligence* (Springer Nature), Manuscript ID: `APIN-D-26-05359`.
+
+---
+
+## Second revision (APIN-D-26-05359R1 → R2)
+
+The second revision added **51 training runs** and several analyses requested by the reviewers. All of
+them use the same leakage-free splits and the same runner, `notebook_src.py`, which now has six more
+experiment blocks. They are off by default, so blocks A–D behave exactly as before.
+
+| Block | Runs | What | Paper |
+|---|---|---|---|
+| F | 14 | duplicate augmentation + difference fusion (clean swap ablation); 6-epoch step-matched baseline; 4 extra seeds (7, 99, 314, 2718) of the baseline and the complete model | §4.2.1, §5.1 |
+| G | 12 | the four backbones with best-development-epoch weights restored | §4.4 |
+| H | 4 | baseline and complete model on all 44,477 rows at sequence length 512 (seeds 42, 1337) | §4.2.1 |
+| I | 6 | hardware control: the original seeds re-run on an H100 | §4.1 |
+| J | 14 | head that is symmetric by construction (Bradley–Terry style), with and without swap augmentation, 7 seeds | §5.3 |
+| K | 1 | the symmetric head at full scale | §5.3 |
+
+Run a block with, for example, `RUN_BLOCK_A=0 RUN_BLOCK_B=0 RUN_BLOCK_C=0 RUN_BLOCK_D=0 RUN_BLOCK_J=1 python notebook_src.py`
+(add `SEQ_LEN=512` for blocks H and K, and `H_SEEDS=42,1337` for block H). Every block's per-run
+predictions are in `predictions/`. The run records in `results/` cover blocks F, G, J, K and the
+seed-1337 runs of H; the records of the seed-42 runs of H and of block I were not retained, but their
+prediction files, which are all the analyses need, are included.
+
+### Regenerating every number added in this revision
+
+```bash
+pip install numpy scipy scikit-learn pandas pyarrow
+python3 revision_r2/r2_tables.py                     # all new tables and tests, from predictions only (~10 min)
+python3 revision_r2/simple_baselines.py --data DIR   # non-neural baselines (§4.4.1)
+python3 revision_r2/overlap.py --data DIR            # exact / near-duplicate prompt overlap, MT-Bench models (§4.1, §4.8)
+python3 revision_r2/judge/score_judge.py             # zero-shot LLM judge (§4.4.2), from the stored judge output
+python3 revision_r2/make_fig5.py Fig5.png             # Fig. 5 confusion matrix (300 dpi), from predictions only
+```
+
+`DIR` holds `train.csv` (the training file of the Kaggle competition *LLM Classification Finetuning*,
+not redistributed here) and `mt_bench_human_judgments.parquet`. `r2_tables.py` needs neither: the
+evaluation, calibration and MT-Bench labels are stored in `revision_r2/frozen_labels.npz`
+(rebuilt from the raw data by `revision_r2/make_labels.py`), and it first prints a CONTROL that
+reproduces published numbers. The outputs of each script are stored next to it (`*_output.txt`).
+
+**LLM judge.** `revision_r2/judge/make_items.py --data DIR` builds the 2,600 items (2,000 evaluation and
+600 calibration pairs); `llm_judge.py` queries any OpenAI-compatible endpoint in both orders and records
+first-token log-probabilities over A / B / C (tie); `judge_out.jsonl` is the output of our run with
+Qwen3.8-27B (FP8, thinking disabled), and `score_judge.py` scores it.
 
 ---
 
@@ -235,7 +280,7 @@ every result carries the stack that produced it. Runs predating that capture rep
 
 ```bibtex
 @article{vaghasiya2026efficient,
-  title={Efficient LLM Preference Classification Through Position Bias Mitigation and Architectural Symmetry},
+  title={Position-Invariant LLM Preference Classification with a Compact Encoder: Swap Augmentation, Difference Fusion and Calibration},
   author={Vatsal Vaghasiya and Nancy Kshetrimayum and B. Prabadevi and Boppuru Rudra Prathap},
   journal={Applied Intelligence},
   year={2026},

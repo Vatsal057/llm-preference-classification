@@ -193,7 +193,7 @@ class CFG:
     TRAIN_N = 12000            # training rows drawn from the pool (None = use the whole pool)
     ARCH_TRAIN_N = 5000        # Block C only -- see the note in section 8
     EPOCHS = 3
-    SEQ_LEN = 256
+    SEQ_LEN = int(os.environ.get("SEQ_LEN", "256"))
     BATCH_SIZE = 16
     LR_MAX = 1.5e-5            # peak LR of the warmup+cosine schedule (identical for every architecture)
     WARMUP_FRAC = 0.10
@@ -926,6 +926,51 @@ class WarmupCosine(keras.optimizers.schedules.LearningRateSchedule):
                 "warmup_frac": self.warmup_frac, "lr_min": self.lr_min}
 
 
+def build_head(e_a, e_b, use_siamese, hidden=None, dropout=None, n_classes=None):
+    """Fusion + classifier on the two pooled embeddings.
+
+    use_siamese=False : V = [e_A ; e_B]                -> Dense -> softmax   (order-dependent)
+    use_siamese=True  : V = [e_A ; e_B ; |e_A - e_B|]  -> Dense -> softmax   (partially symmetric)
+    use_siamese="bt"  : symmetric BY CONSTRUCTION (revision, R2-MC2). Order-free context
+                        c = [e_A + e_B ; |e_A - e_B|]; one shared scorer g gives
+                        s_A = g([e_A ; c]), s_B = g([e_B ; c]); a tie head gives t = h(c);
+                        logits = [s_A, s_B, t]. Exchanging the inputs exchanges s_A and s_B and
+                        leaves t unchanged, so the output is exactly mirrored in one forward pass.
+    """
+    hidden = hidden or CFG.HIDDEN
+    dropout = CFG.DROPOUT if dropout is None else dropout
+    n_classes = n_classes or CFG.N_CLASSES
+    if use_siamese == "bt":
+        summ = keras.layers.Add(name="sum_ab")([e_a, e_b])
+        absdiff = keras.layers.Lambda(
+            lambda z: keras.ops.abs(z[0] - z[1]), name="abs_diff")([e_a, e_b])
+        ctx = keras.layers.Concatenate(name="ctx")([summ, absdiff])
+        g_fc = keras.layers.Dense(hidden, activation="relu", name="score_fc")
+        g_drop = keras.layers.Dropout(dropout, name="score_drop")
+        g_out = keras.layers.Dense(1, name="score_out")
+        def g(e, tag):
+            v = keras.layers.Concatenate(name=f"score_in_{tag}")([e, ctx])
+            return g_out(g_drop(g_fc(v)))
+        s_a, s_b = g(e_a, "a"), g(e_b, "b")
+        t = keras.layers.Dense(hidden, activation="relu", name="tie_fc")(ctx)
+        t = keras.layers.Dropout(dropout, name="tie_drop")(t)
+        t = keras.layers.Dense(1, name="tie_out")(t)
+        logits = keras.layers.Concatenate(name="logits")([s_a, s_b, t])
+        return keras.layers.Activation("softmax", dtype="float32", name="classifier")(logits)
+    if use_siamese:
+        # V = [e_A ; e_B ; |e_A - e_B|]
+        absdiff = keras.layers.Lambda(
+            lambda z: keras.ops.abs(z[0] - z[1]), name="abs_diff")([e_a, e_b])
+        feats = keras.layers.Concatenate(name="fusion")([e_a, e_b, absdiff])
+    else:
+        # V = [e_A ; e_B]
+        feats = keras.layers.Concatenate(name="fusion")([e_a, e_b])
+    x = keras.layers.Dense(hidden, activation="relu", name="fc")(feats)
+    x = keras.layers.Dropout(dropout, name="drop")(x)
+    return keras.layers.Dense(n_classes, activation="softmax",
+                              dtype="float32", name="classifier")(x)
+
+
 def build_model(preset, use_siamese, seq_len, lr_max, total_steps):
     backbone_cls, _ = resolve_classes(preset)
     backbone = backbone_cls.from_preset(preset_location(preset))
@@ -952,19 +997,7 @@ def build_model(preset, use_siamese, seq_len, lr_max, total_steps):
         pooled.append(MaskedMeanPool(name=f"pool_{i}")([out, p_i]))
 
     e_a, e_b = pooled
-    if use_siamese:
-        # V = [e_A ; e_B ; |e_A - e_B|]
-        absdiff = keras.layers.Lambda(
-            lambda z: keras.ops.abs(z[0] - z[1]), name="abs_diff")([e_a, e_b])
-        feats = keras.layers.Concatenate(name="fusion")([e_a, e_b, absdiff])
-    else:
-        # V = [e_A ; e_B]
-        feats = keras.layers.Concatenate(name="fusion")([e_a, e_b])
-
-    x = keras.layers.Dense(CFG.HIDDEN, activation="relu", name="fc")(feats)
-    x = keras.layers.Dropout(CFG.DROPOUT, name="drop")(x)
-    out = keras.layers.Dense(CFG.N_CLASSES, activation="softmax",
-                             dtype="float32", name="classifier")(x)
+    out = build_head(e_a, e_b, use_siamese)
 
     model = keras.Model({"token_ids": tok, "padding_mask": pad}, out)
     model.compile(
@@ -1080,7 +1113,23 @@ def run_experiment(cfg, tokens):
     model, backbone = build_model(cfg["preset"], cfg["siamese"], CFG.SEQ_LEN, CFG.LR_MAX, total_steps)
 
     t_fit = time.time()
-    hist = model.fit(train_ds, epochs=cfg["epochs"], validation_data=dev_ds, verbose=2)
+    callbacks = []
+    if cfg["name"].startswith("archbest_"):
+        class _BestWeights(keras.callbacks.Callback):
+            """Keep the weights of the epoch with the lowest dev loss and restore them at the end."""
+            def __init__(self):
+                super().__init__(); self.best = float("inf"); self.w = None; self.ep = None
+            def on_epoch_end(self, epoch, logs=None):
+                v = (logs or {}).get("val_loss")
+                if v is not None and v < self.best:
+                    self.best, self.w, self.ep = v, self.model.get_weights(), epoch + 1
+            def on_train_end(self, logs=None):
+                if self.w is not None:
+                    self.model.set_weights(self.w)
+                    print(f"  [archbest] restored epoch {self.ep} (dev loss {self.best:.4f})")
+        callbacks.append(_BestWeights())
+    hist = model.fit(train_ds, epochs=cfg["epochs"], validation_data=dev_ds, verbose=2,
+                     callbacks=callbacks)
     fit_seconds = time.time() - t_fit
 
     # ---------------- predictions (both input orders) on every evaluation set
@@ -1178,7 +1227,15 @@ BLOCKS = {
     "C_arch": bool(int(os.environ.get("RUN_BLOCK_C", "1"))),
     "D_eff": bool(int(os.environ.get("RUN_BLOCK_D", "1"))),
     "E_scale": bool(int(os.environ.get("RUN_BLOCK_E", "0"))),
+    # Minor-revision additions (APIN-D-26-05359R1):
+    "F_rev": bool(int(os.environ.get("RUN_BLOCK_F", "0"))),
+    "G_archbest": bool(int(os.environ.get("RUN_BLOCK_G", "0"))),
+    "H_full512": bool(int(os.environ.get("RUN_BLOCK_H", "0"))),   # run with SEQ_LEN=512
+    "I_envctl": bool(int(os.environ.get("RUN_BLOCK_I", "0"))),    # run with SEQ_LEN=256
+    "J_bt": bool(int(os.environ.get("RUN_BLOCK_J", "0"))),        # symmetric-by-construction head, SEQ_LEN=256
+    "K_bt512": bool(int(os.environ.get("RUN_BLOCK_K", "0"))),     # same head at full scale, SEQ_LEN=512
 }
+EXTRA_SEEDS = [7, 99, 314, 2718]   # block F: 4 extra seeds -> 7 total for baseline and full model
 
 # Block C is by far the costliest (BERT/RoBERTa cost ~3.6x DeBERTa-v3-xsmall per sample).
 # Two seeds keeps the whole manifest inside one weekly GPU quota; raise to CFG.SEEDS when you
@@ -1200,7 +1257,7 @@ def manifest():
             multiturn=True, train_n=None, epochs=None):
         runs.append({
             "block": block, "name": name, "preset": preset, "arm": arm,
-            "siamese": bool(siamese), "multiturn": bool(multiturn),
+            "siamese": siamese if siamese == "bt" else bool(siamese), "multiturn": bool(multiturn),
             "train_n": int(train_n or MAX_TRAIN_N), "epochs": int(epochs or CFG.EPOCHS),
             "seed": int(seed),
         })
@@ -1236,6 +1293,46 @@ def manifest():
     if BLOCKS["E_scale"]:
         for s in CFG.SEEDS[:1]:
             add("E", "fullpool", s, arm="swap", siamese=True, train_n=len(train_pool))
+
+    if BLOCKS["F_rev"]:
+        for s in CFG.SEEDS:
+            # R1-A / R2-MC3: duplicate augmentation WITH the difference feature (clean swap ablation)
+            add("F", "dupaug_siam", s, arm="dup", siamese=True)
+            # R2-MC3: step-matched baseline -- same optimizer steps as the 24k-row augmented arms
+            add("F", "noaug_nosiam_e6", s, arm="none", siamese=False, epochs=CFG.EPOCHS * 2)
+        for s in EXTRA_SEEDS:
+            # R1-B / R2-MC4: more seeds for the headline comparison
+            add("F", "noaug_nosiam", s, arm="none", siamese=False)
+            add("F", "swapaug_siam", s, arm="swap", siamese=True)
+
+    if BLOCKS["G_archbest"]:
+        # R1-H / R2-MC7: backbones with best-dev-epoch weights restored (per-architecture early stopping)
+        for s in ARCH_SEEDS:
+            for preset in ARCH_PRESETS:
+                add("G", f"archbest_{preset}", s, preset=preset, arm="swap", siamese=True,
+                    train_n=ARCH_TRAIN_N)
+
+    if BLOCKS["H_full512"]:
+        # R2-MC10: full training pool at sequence length 512 (names carry L512: run ids don't encode seq_len)
+        for s in [int(x) for x in os.environ.get("H_SEEDS", "42").split(",")]:
+            add("H", f"full{CFG.SEQ_LEN}_noaug_nosiam", s, arm="none", siamese=False, train_n=len(train_pool))
+            add("H", f"full{CFG.SEQ_LEN}_swapaug_siam", s, arm="swap", siamese=True, train_n=len(train_pool))
+
+    if BLOCKS["J_bt"]:
+        # R2-MC2 / R1-G: head that is exchange-equivariant by construction, with and without swap aug,
+        # on the same seven seeds as the headline comparison
+        for s in list(CFG.SEEDS) + EXTRA_SEEDS:
+            add("J", "bt_swapaug", s, arm="swap", siamese="bt")
+            add("J", "bt_noaug", s, arm="none", siamese="bt")
+
+    if BLOCKS["K_bt512"]:
+        add("K", f"bt{CFG.SEQ_LEN}_swapaug_full", 42, arm="swap", siamese="bt", train_n=len(train_pool))
+
+    if BLOCKS["I_envctl"]:
+        # environment control: original seeds re-run on the H100, to compare against the T4 runs of block A
+        for s in CFG.SEEDS:
+            add("I", "envctl_noaug_nosiam", s, arm="none", siamese=False)
+            add("I", "envctl_swapaug_siam", s, arm="swap", siamese=True)
 
     return runs
 

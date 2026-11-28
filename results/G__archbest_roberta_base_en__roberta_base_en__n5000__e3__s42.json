@@ -1,0 +1,99 @@
+{
+  "run_id": "G__archbest_roberta_base_en__roberta_base_en__n5000__e3__s42",
+  "config": {
+    "block": "G",
+    "name": "archbest_roberta_base_en",
+    "preset": "roberta_base_en",
+    "arm": "swap",
+    "siamese": true,
+    "multiturn": true,
+    "train_n": 5000,
+    "epochs": 3,
+    "seed": 42
+  },
+  "protocol": {
+    "seq_len": 256,
+    "batch_size": 16,
+    "lr_max": 1.5e-05,
+    "warmup_frac": 0.1,
+    "label_smoothing": 0.02,
+    "hidden": 512,
+    "dropout": 0.1,
+    "split_seed": 20260101,
+    "eval_n": 8000,
+    "calib_n": 3000,
+    "dev_n": 2000
+  },
+  "data": {
+    "train_rows_original": 5000,
+    "train_rows_after_augmentation": 10000,
+    "steps_per_epoch": 625,
+    "total_steps": 1875
+  },
+  "params": {
+    "total": 125234435,
+    "backbone": 124052736,
+    "head": 1181699
+  },
+  "timing": {
+    "fit_seconds": 164.1789255142212,
+    "total_seconds": 274.5188274383545,
+    "inference_ms_per_sample": 0.8687488734722137,
+    "train_samples_per_second": 182.72747190930664
+  },
+  "history": {
+    "accuracy": [
+      0.40940001606941223,
+      0.5427000522613525,
+      0.737500011920929
+    ],
+    "log_loss": [
+      1.0797052383422852,
+      0.9467900991439819,
+      0.6343615055084229
+    ],
+    "loss": [
+      1.0808428525924683,
+      0.9532431960105896,
+      0.6568764448165894
+    ],
+    "val_accuracy": [
+      0.4415000081062317,
+      0.4410000145435333,
+      0.4305000305175781
+    ],
+    "val_log_loss": [
+      1.0551371574401855,
+      1.1354739665985107,
+      1.2873657941818237
+    ],
+    "val_loss": [
+      1.057355284690857,
+      1.1402003765106201,
+      1.2933995723724365
+    ]
+  },
+  "env": {
+    "timestamp_utc": "2026-11-27T10:14:22.213410+00:00",
+    "kaggle_run_type": "Unknown",
+    "python": "3.12.13",
+    "platform": "Linux-5.15.0-202-generic-x86_64-with-glibc2.35",
+    "keras": "3.13.2",
+    "keras_backend": "jax",
+    "keras_hub": "0.26.0",
+    "tensorflow": "2.20.0",
+    "jax": "0.7.2",
+    "jaxlib": "0.7.2",
+    "numpy": "2.0.2",
+    "pandas": "2.3.3",
+    "scikit_learn": "1.6.1",
+    "scipy": "1.16.3",
+    "datasets": "n/a",
+    "nvidia_smi": "NVIDIA H100 80GB HBM3, 570.211.01, 81559 MiB\nNVIDIA H100 80GB HBM3, 570.211.01, 81559 MiB",
+    "cuda_toolkit": "",
+    "cudnn": "9",
+    "jax_devices": [
+      "cuda:0"
+    ]
+  }
+}

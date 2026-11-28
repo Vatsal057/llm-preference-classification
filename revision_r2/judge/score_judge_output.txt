@@ -1,0 +1,10 @@
+judge records: eval 2000, calib 600; records with no A/B/C log-probability: 0
+== zero-shot LLM judge (Qwen3.8 27B, thinking off), 2,000-pair evaluation subset
+  judge raw, uncalibrated            LL 1.0532  Acc 54.45  flip 0.7110  Acc|A 68.1  Acc|B 58.8  pred-rate A/B/tie [45.5 31.8 22.7]
+  judge calibrated (T=2.35)          LL 0.9557  Acc 54.45  flip 0.7110  Acc|A 68.1  Acc|B 58.8  pred-rate A/B/tie [45.5 31.8 22.7]
+  judge symmetrised + cal (T=1.80)   LL 0.9424  Acc 56.80  Acc|A 63.8  Acc|B 66.5  pred-rate A/B/tie [37.6 38.6 23.8]
+== our models on the same 2,000 pairs (seed-averaged, calibrated)
+  baseline (7 seeds)                 LL 1.0338  Acc 46.15  flip 0.8295  Acc|A 50.4  Acc|B 53.4  pred-rate A/B/tie [36.8 39.  24.2]
+  complete model (7 seeds)           LL 1.0320  Acc 48.50  flip 0.9430  Acc|A 49.4  Acc|B 51.8  pred-rate A/B/tie [33.7 35.2 31.1]
+  symmetric head, no aug (7 seeds)   LL 1.0349  Acc 47.25  flip 1.0000  Acc|A 48.4  Acc|B 52.2  pred-rate A/B/tie [33.4 37.  29.6]
+  complete model - calibrated judge: dLL +0.0762 CI [0.0551 0.0974]  dAcc -5.95 CI [-8.75 -3.2 ]

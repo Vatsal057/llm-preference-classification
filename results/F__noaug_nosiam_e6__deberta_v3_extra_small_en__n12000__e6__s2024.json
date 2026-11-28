@@ -1,0 +1,117 @@
+{
+  "run_id": "F__noaug_nosiam_e6__deberta_v3_extra_small_en__n12000__e6__s2024",
+  "config": {
+    "block": "F",
+    "name": "noaug_nosiam_e6",
+    "preset": "deberta_v3_extra_small_en",
+    "arm": "none",
+    "siamese": false,
+    "multiturn": true,
+    "train_n": 12000,
+    "epochs": 6,
+    "seed": 2024
+  },
+  "protocol": {
+    "seq_len": 256,
+    "batch_size": 16,
+    "lr_max": 1.5e-05,
+    "warmup_frac": 0.1,
+    "label_smoothing": 0.02,
+    "hidden": 512,
+    "dropout": 0.1,
+    "split_seed": 20260101,
+    "eval_n": 8000,
+    "calib_n": 3000,
+    "dev_n": 2000
+  },
+  "data": {
+    "train_rows_original": 12000,
+    "train_rows_after_augmentation": 12000,
+    "steps_per_epoch": 750,
+    "total_steps": 4500
+  },
+  "params": {
+    "total": 71077379,
+    "backbone": 70682112,
+    "head": 395267
+  },
+  "timing": {
+    "fit_seconds": 329.46737265586853,
+    "total_seconds": 418.13460874557495,
+    "inference_ms_per_sample": 0.6976090371608734,
+    "train_samples_per_second": 218.53453778928395
+  },
+  "history": {
+    "accuracy": [
+      0.36891666054725647,
+      0.4482499957084656,
+      0.5017499923706055,
+      0.5490833520889282,
+      0.59416663646698,
+      0.6123332977294922
+    ],
+    "log_loss": [
+      1.122941017150879,
+      1.0535215139389038,
+      1.003093957901001,
+      0.9460656046867371,
+      0.8841494917869568,
+      0.8565396070480347
+    ],
+    "loss": [
+      1.1235573291778564,
+      1.05594801902771,
+      1.0070494413375854,
+      0.9519171714782715,
+      0.8921760320663452,
+      0.8654515147209167
+    ],
+    "val_accuracy": [
+      0.42100003361701965,
+      0.4465000331401825,
+      0.4360000193119049,
+      0.4715000092983246,
+      0.4635000228881836,
+      0.45600003004074097
+    ],
+    "val_log_loss": [
+      1.0666422843933105,
+      1.0452309846878052,
+      1.063219428062439,
+      1.0500041246414185,
+      1.0713211297988892,
+      1.0828027725219727
+    ],
+    "val_loss": [
+      1.068344235420227,
+      1.0479583740234375,
+      1.066251516342163,
+      1.0536473989486694,
+      1.075408697128296,
+      1.0869444608688354
+    ]
+  },
+  "env": {
+    "timestamp_utc": "2026-11-27T10:14:22.213410+00:00",
+    "kaggle_run_type": "Unknown",
+    "python": "3.12.13",
+    "platform": "Linux-5.15.0-202-generic-x86_64-with-glibc2.35",
+    "keras": "3.13.2",
+    "keras_backend": "jax",
+    "keras_hub": "0.26.0",
+    "tensorflow": "2.20.0",
+    "jax": "0.7.2",
+    "jaxlib": "0.7.2",
+    "numpy": "2.0.2",
+    "pandas": "2.3.3",
+    "scikit_learn": "1.6.1",
+    "scipy": "1.16.3",
+    "datasets": "n/a",
+    "nvidia_smi": "NVIDIA H100 80GB HBM3, 570.211.01, 81559 MiB\nNVIDIA H100 80GB HBM3, 570.211.01, 81559 MiB",
+    "cuda_toolkit": "",
+    "cudnn": "9",
+    "jax_devices": [
+      "cuda:0"
+    ]
+  }
+}
